@@ -16,7 +16,7 @@ from app.repositories.policy_repository import PolicyDetailRecord
 from app.schemas.guide import GuideDraft, GuideResult
 from app.schemas.pipeline import ConversationTurn
 from app.schemas.policy import POLICY_ID_MAX_CHARS
-from app.schemas.policy_info import KST, ApplicationStatus, clean_url, today_kst
+from app.schemas.policy_info import EARLY_CLOSE_NOTICES, KST, ApplicationStatus, clean_url, today_kst
 from app.services.guide_pdf import GuideContent, render_guide_pdf
 from app.services.guide_store import GuideStore
 from app.services.policy_detail import clean_text, contact_name, eligibility_lines, missing_text
@@ -243,8 +243,9 @@ def _code_cautions(detail: PolicyDetailRecord, status: ApplicationStatus, today:
         cautions.append("지금은 신청 기간이 아니에요. 다음 공고 일정을 담당 기관에 확인해 주세요.")
     elif status == ApplicationStatus.UPCOMING and detail.record.application_start_date:
         cautions.append(f"신청은 {detail.record.application_start_date.isoformat()}부터예요.")
-    if detail.first_come_first_served:
-        cautions.append("선착순으로 마감될 수 있어요.")
+    notice = detail.record.early_close(today)
+    if notice is not None:
+        cautions.append(f"{EARLY_CLOSE_NOTICES[notice]}.")
     return cautions
 
 

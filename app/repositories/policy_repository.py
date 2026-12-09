@@ -6,7 +6,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.schemas.pipeline import PolicyItem
-from app.schemas.policy_info import ALWAYS_OPEN_CODE, CLOSED_CODE, application_status, category_of, clean_url
+from app.schemas.policy_info import (
+    ALWAYS_OPEN_CODE,
+    CLOSED_CODE,
+    EarlyClose,
+    application_status,
+    category_of,
+    clean_url,
+    early_close,
+)
 
 NO_RESTRICTION_MARRIAGE_CODE = "0055003"
 NO_INCOME_LIMIT_CODE = "0043001"
@@ -15,10 +23,16 @@ OTHER_INCOME_CODE = "0043003"
 # 정책 소득 상한은 만 원 단위인데 원 단위로 들어간 값이 섞여 있어(예: 43,056,240) 이 이상은 판정하지 않음
 MAX_INCOME_MANWON = 100_000
 
+# 본문에 조기 마감 조건이 적힌 정책. "예산 범위 내 지원"은 강사료·수당 지급 방식 설명이 많아 넣지 않음
+EARLY_CLOSE_TEXT_SQL = r"""concat_ws(' ', p.support_content, p.application_method, p.screening_method,
+                 p.additional_notes, p.application_period_raw)
+       ~ '(예산|재원)\s*(소진|조기)|소진\s*시|조기\s*(마감|종료)|선착순'"""
+
 # 카드(PolicyRecord)에 필요한 컬럼. 정책 테이블 별칭은 p
-RECORD_COLUMNS = """p.policy_no, p.policy_name,
+RECORD_COLUMNS = f"""p.policy_no, p.policy_name,
        p.application_period_type_code, p.application_start_date, p.application_end_date,
-       p.application_url, p.reference_url_1, p.reference_url_2, p.supervising_org_name, p.large_categories"""
+       p.application_url, p.reference_url_1, p.reference_url_2, p.supervising_org_name, p.large_categories,
+       p.first_come_first_served, p.support_scale_limit, {EARLY_CLOSE_TEXT_SQL} AS early_close_text"""
 
 _GET_BY_IDS_SQL = text(f"""
 SELECT {RECORD_COLUMNS}
@@ -73,7 +87,7 @@ SELECT {RECORD_COLUMNS},
        p.additional_qualification, p.participation_exclusion, p.operating_org_name,
        p.min_age, p.max_age, p.income_condition_code, p.min_income, p.max_income, p.income_etc,
        c.code_name AS marriage_name, p.is_active,
-       p.screening_method, p.additional_notes, p.first_come_first_served, p.application_period_raw, p.synced_at
+       p.screening_method, p.additional_notes, p.application_period_raw, p.synced_at
 FROM policy p
 LEFT JOIN common_code c ON c.code = p.marriage_status_code
 WHERE p.policy_no = :policy_no
@@ -197,6 +211,15 @@ class PolicyRecord:
     reference_url_2: str | None
     supervising_org_name: str | None
     large_categories: list[str] = field(default_factory=list)
+    first_come_first_served: bool | None = None
+    support_scale_limit: bool | None = None
+    early_close_text: bool = False
+
+    def early_close(self, today: date) -> EarlyClose | None:
+        status = application_status(
+            self.application_period_type_code, self.application_start_date, self.application_end_date, today
+        )
+        return early_close(status, self.first_come_first_served, self.support_scale_limit, self.early_close_text)
 
     # 검색 답변의 카드와 기록 복원 카드가 같은 규칙으로 만들어져야 해서 한 곳에 둠
     def to_item(self, score: float, today: date, region_label: str | None) -> PolicyItem:
@@ -247,10 +270,9 @@ class PolicyDetailRecord:
     eligibility_names: dict[str, list[str]] = field(default_factory=dict)
     # 원천에서 사라진 정책은 ETL이 지우지 않고 비활성으로 남김. 보여 줄지는 서비스가 정함
     is_active: bool = True
-    # 신청 가이드 PDF에서만 씀 (심사 방법, 기타 사항, 선착순, 기간 원문, 정보 기준일)
+    # 신청 가이드 PDF에서만 씀 (심사 방법, 기타 사항, 기간 원문, 정보 기준일)
     screening_method: str | None = None
     additional_notes: str | None = None
-    first_come_first_served: bool | None = None
     application_period_raw: str | None = None
     synced_at: datetime | None = None
 

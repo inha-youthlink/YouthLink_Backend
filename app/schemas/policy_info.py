@@ -63,6 +63,34 @@ def application_status(
     return ApplicationStatus.OPEN
 
 
+class EarlyClose(StrEnum):
+    LIKELY = "LIKELY"
+    POSSIBLE = "POSSIBLE"
+
+
+# 기간이 같아도 시·구마다 예산이 따로 떨어지는데(인천 자격증 응시료 지원, 12-10) API에 소진 여부가 없어
+# 상태는 그대로 두고 안내만 함. 규모 제한은 신청 사업이 아닌 정책에도 켜져 있어 약한 문구로 둠
+EARLY_CLOSE_NOTICES = {
+    EarlyClose.LIKELY: "선착순·예산 소진 시 기간 중에도 조기 마감될 수 있어요",
+    EarlyClose.POSSIBLE: "지원 인원·예산이 정해져 있어 기간 중에도 마감될 수 있어요",
+}
+
+
+def early_close(
+    status: ApplicationStatus,
+    first_come_first_served: bool | None,
+    support_scale_limit: bool | None,
+    early_close_text: bool | None,
+) -> EarlyClose | None:
+    if status not in (ApplicationStatus.OPEN, ApplicationStatus.ALWAYS_OPEN):
+        return None
+    if first_come_first_served or early_close_text:
+        return EarlyClose.LIKELY
+    if support_scale_limit:
+        return EarlyClose.POSSIBLE
+    return None
+
+
 # 카드에는 분류가 하나라 대분류가 여러 개면 첫 번째를 씀. 대분류가 없으면 지어내지 않고 None
 def category_of(large_categories: list[str]) -> Category | None:
     return next((_CATEGORY_BY_NAME[name] for name in large_categories if name in _CATEGORY_BY_NAME), None)

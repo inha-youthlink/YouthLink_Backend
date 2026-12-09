@@ -100,7 +100,7 @@ async def test_get_detail(detail_repository):
     assert detail.marriage_name == "미혼"
     assert detail.is_active is True
     # 신청 가이드용
-    assert (detail.screening_method, detail.additional_notes, detail.first_come_first_served) == (
+    assert (detail.screening_method, detail.additional_notes, detail.record.first_come_first_served) == (
         "서류 심사", "중복 지원 불가", True,
     )
     assert detail.application_period_raw == "2026.10.01 ~ 2026.11.30"
@@ -149,6 +149,41 @@ async def name_repository(session_factory):
         await session.execute(
             text("DELETE FROM policy WHERE policy_no = ANY(:nos)"), {"nos": [no for no, _, _ in NAME_POLICIES]}
         )
+
+
+EARLY_CLOSE_POLICIES = [
+    ("E-SPENT", {"additional_notes": "○ 예산 소진 시 조기 마감될 수 있음"}),
+    ("E-SPENT-SHORT", {"application_method": "※ 예산소진시까지"}),
+    ("E-FIRST", {"support_content": "선착순 100명"}),
+    ("E-RAW", {"application_period_raw": "~ 11.30.(조기 종료 가능)"}),
+    # 지급 방식 설명이라 조기 마감 조건이 아님
+    ("E-RANGE", {"support_content": "강사료 지원 (예산 범위 내)"}),
+    ("E-NONE", {}),
+]
+
+
+@pytest.fixture
+async def early_close_repository(session_factory):
+    columns = ("support_content", "application_method", "additional_notes", "application_period_raw")
+    async with session_factory() as session, session.begin():
+        await session.execute(
+            text(f"""INSERT INTO policy (policy_no, policy_name, {", ".join(columns)})
+                VALUES (:no, '조기 마감 정책', {", ".join(f":{column}" for column in columns)})"""),
+            [{"no": no, **{column: None for column in columns}, **values} for no, values in EARLY_CLOSE_POLICIES],
+        )
+    yield PolicyRepository(session_factory)
+    async with session_factory() as session, session.begin():
+        await session.execute(
+            text("DELETE FROM policy WHERE policy_no = ANY(:nos)"), {"nos": [no for no, _ in EARLY_CLOSE_POLICIES]}
+        )
+
+
+async def test_record_early_close_text(early_close_repository):
+    records = await early_close_repository.get_by_ids([no for no, _ in EARLY_CLOSE_POLICIES])
+
+    assert {no: record.early_close_text for no, record in records.items()} == {
+        "E-SPENT": True, "E-SPENT-SHORT": True, "E-FIRST": True, "E-RAW": True, "E-RANGE": False, "E-NONE": False,
+    }
 
 
 # 공백을 빼고 비교해 "청년 도약계좌"도 붙여 쓴 이름에 걸리고, 비활성 정책은 빠짐
