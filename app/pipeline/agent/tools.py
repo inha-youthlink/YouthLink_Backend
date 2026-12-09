@@ -10,10 +10,11 @@ from app.llm.client import ToolCall
 from app.pipeline.conditions import SearchConditions
 from app.pipeline.generator import STATUS_LABELS
 from app.pipeline.grouping import group_by_policy
-from app.repositories.policy_repository import PolicyBriefRecord, PolicyDetailRecord
+from app.repositories.policy_repository import PolicyBriefRecord, PolicyDetailRecord, PolicyRecord
 from app.schemas.analysis import Category
 from app.schemas.policy_info import (
     CATEGORY_NAMES,
+    EARLY_CLOSE_NOTICES,
     OLD_MIDDLE_CATEGORY_NAMES,
     ApplicationStatus,
     application_status,
@@ -238,8 +239,7 @@ class AgentTools:
             self._seen.label(record.policy_no),
             record.policy_name,
             kind or "분야 정보 없음",
-            self._status(record.application_period_type_code, record.application_start_date,
-                         record.application_end_date),
+            self._status(record),
             region or "지역 정보 없음",
             _summary(record.policy_name, brief.description, brief.support_content),
         ])
@@ -249,7 +249,7 @@ class AgentTools:
         start, end = record.application_start_date, record.application_end_date
         period = f"{start or ''} ~ {end or ''}" if start or end else (detail.application_period_raw or "정보 없음")
         fields = [
-            ("상태", self._status(record.application_period_type_code, start, end)),
+            ("상태", self._status(record)),
             ("신청 기간", period),
             ("지원 내용", detail.support_content),
             ("추가 자격", detail.additional_qualification),
@@ -260,14 +260,18 @@ class AgentTools:
         head = f"{self._seen.label(record.policy_no)} | {record.policy_name} | {region or '지역 정보 없음'}"
         return "\n".join([head, *(f"- {name}: {_clip(value, DETAIL_FIELD_CHARS)}" for name, value in fields)])
 
-    def _status(self, period_type_code: str | None, start: date | None, end: date | None) -> str:
-        status = application_status(period_type_code, start, end, self._today)
-        label = STATUS_LABELS[status]
+    def _status(self, record: PolicyRecord) -> str:
+        start, end = record.application_start_date, record.application_end_date
+        status = application_status(record.application_period_type_code, start, end, self._today)
+        parts = [STATUS_LABELS[status]]
         if status == ApplicationStatus.UPCOMING and start:
-            return f"{label}, {start} 시작"
-        if status in (ApplicationStatus.OPEN, ApplicationStatus.UPCOMING) and end:
-            return f"{label}, {end} 마감"
-        return label
+            parts.append(f"{start} 시작")
+        elif status in (ApplicationStatus.OPEN, ApplicationStatus.UPCOMING) and end:
+            parts.append(f"{end} 마감")
+        notice = record.early_close(self._today)
+        if notice:
+            parts.append(EARLY_CLOSE_NOTICES[notice])
+        return ", ".join(parts)
 
 
 # 진행 문구 (SSE progress). 도구 인자로 만들어 LLM이 따로 쓰지 않음

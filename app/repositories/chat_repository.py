@@ -7,7 +7,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.repositories.policy_repository import PolicyRecord, fetch_region_labels
+from app.repositories.policy_repository import RECORD_COLUMNS, PolicyRecord, fetch_region_labels
 from app.schemas.chat import MessageItem
 from app.schemas.pipeline import ConversationTurn, PolicyItem, PolicyRef, Profile
 from app.schemas.policy_info import today_kst
@@ -56,11 +56,8 @@ WHERE room_id = :room_id
 ORDER BY created_at, message_id
 """)
 
-_LIST_POLICY_REFS_SQL = text("""
-SELECT r.message_id, r.relevance_score AS score,
-       p.policy_no, p.policy_name,
-       p.application_period_type_code, p.application_start_date, p.application_end_date,
-       p.application_url, p.reference_url_1, p.reference_url_2, p.supervising_org_name, p.large_categories
+_LIST_POLICY_REFS_SQL = text(f"""
+SELECT r.message_id, r.relevance_score AS score, {RECORD_COLUMNS}
 FROM message_policy_ref r
 JOIN policy p ON p.policy_no = r.policy_no
 WHERE r.message_id = ANY(:message_ids)

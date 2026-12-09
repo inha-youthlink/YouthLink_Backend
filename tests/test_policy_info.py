@@ -7,9 +7,11 @@ from app.schemas.policy_info import (
     ALWAYS_OPEN_CODE,
     CLOSED_CODE,
     ApplicationStatus,
+    EarlyClose,
     application_status,
     category_of,
     clean_url,
+    early_close,
 )
 
 TODAY = date(2026, 10, 23)
@@ -34,6 +36,24 @@ PERIOD_CODE = "0057001"
 )
 def test_application_status(code, start, end, expected):
     assert application_status(code, start, end, TODAY) == expected
+
+
+# 선착순·본문 문구는 강하게, 규모 제한만이면 약하게. 지금 신청할 수 없는 정책에는 안내하지 않음
+@pytest.mark.parametrize(
+    ("status", "first_come", "scale_limit", "text", "expected"),
+    [
+        (ApplicationStatus.OPEN, True, False, False, EarlyClose.LIKELY),
+        (ApplicationStatus.ALWAYS_OPEN, None, None, True, EarlyClose.LIKELY),
+        (ApplicationStatus.OPEN, True, True, False, EarlyClose.LIKELY),
+        (ApplicationStatus.OPEN, False, True, False, EarlyClose.POSSIBLE),
+        (ApplicationStatus.OPEN, None, None, False, None),
+        (ApplicationStatus.UPCOMING, True, True, True, None),
+        (ApplicationStatus.CLOSED, True, True, True, None),
+        (ApplicationStatus.UNKNOWN, True, True, True, None),
+    ],
+)
+def test_early_close(status, first_come, scale_limit, text, expected):
+    assert early_close(status, first_come, scale_limit, text) == expected
 
 
 @pytest.mark.parametrize(

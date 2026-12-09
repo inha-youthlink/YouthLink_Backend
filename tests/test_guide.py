@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
@@ -289,7 +290,8 @@ def _conditions():
 
 
 def test_guide_content():
-    content = guide_content(_detail(first_come_first_served=True), _conditions(), DRAFT, "서울특별시", NOW)
+    record = replace(_detail().record, first_come_first_served=True)
+    content = guide_content(_detail(record=record), _conditions(), DRAFT, "서울특별시", NOW)
 
     assert content.overview == [
         ("담당 기관", "서울특별시, 운영: 서울청년센터"),
@@ -306,7 +308,7 @@ def test_guide_content():
     # 기본 조건은 코드, 추가 자격·참여 제한은 LLM
     assert content.conditions == ["나이: 만 19~34세", "무주택자", "참여 제한: 기존 수혜자"]
     # 코드가 정한 경고는 첫 쪽 요약에, LLM 주의사항은 본문에
-    assert content.alerts == ["선착순으로 마감될 수 있어요."]
+    assert content.alerts == ["선착순·예산 소진 시 기간 중에도 조기 마감될 수 있어요."]
     assert content.cautions == ["예산 소진 시 조기 마감"]
     assert content.documents_raw == "임대차계약서, 월세 이체 증빙"
     assert content.synced_on == date(2026, 11, 10)
@@ -338,6 +340,21 @@ def test_guide_content_deadline_cautions(end, period_type, expected):
     content = guide_content(_detail(record=record), _conditions(), draft, None, NOW)
 
     assert content.alerts == ([expected] if expected else [])
+
+
+# 조기 마감 안내는 지금 신청할 수 있을 때만 (마감 안내와 겹치지 않게)
+@pytest.mark.parametrize(("end", "flags", "expected"), [
+    (date(2026, 11, 20), {"support_scale_limit": True}, "지원 인원·예산이 정해져 있어 기간 중에도 마감될 수 있어요."),
+    (date(2026, 12, 31), {"early_close_text": True}, "선착순·예산 소진 시 기간 중에도 조기 마감될 수 있어요."),
+    (date(2026, 11, 13), {"first_come_first_served": True}, None),
+])
+def test_guide_content_early_close_cautions(end, flags, expected):
+    record = replace(_detail().record, application_end_date=end, **flags)
+    draft = DRAFT.model_copy(update={"cautions": []})
+
+    content = guide_content(_detail(record=record), _conditions(), draft, None, NOW)
+
+    assert (expected in content.alerts) if expected else not any("마감될 수" in alert for alert in content.alerts)
 
 
 def test_conversation_lines_cut_answers_and_drop_oldest(monkeypatch):
