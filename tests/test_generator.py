@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -19,7 +20,7 @@ from app.pipeline.generator import (
 from app.pipeline.grouping import PolicyGroup
 from app.repositories.policy_repository import PolicyRecord, RegionRow
 from app.schemas.pipeline import PipelineInput, Profile
-from app.schemas.policy_info import CLOSED_CODE
+from app.schemas.policy_info import ALWAYS_OPEN_CODE, CLOSED_CODE
 
 
 @pytest.mark.parametrize(
@@ -162,8 +163,27 @@ async def test_generate_uses_whole_documents_of_candidates():
     ) in user_message
     assert result.card_numbers == [2]
     assert result.answer == "전세 이자 지원은 마감되었어요."
-    assert result.prompt_version == "answer_common_v2+answer_cards_v2+answer_recommend_v2"
+    assert result.prompt_version == "answer_common_v3+answer_cards_v2+answer_recommend_v2"
     assert len(result.contexts) == 2
+
+
+# 조기 마감 안내는 신청 상태 바로 아래. 마감된 정책에는 붙이지 않음
+async def test_evidence_marks_early_close():
+    llm = FakeLLM("[소개: 1]\n청년 월세 지원은 선착순이에요.")
+    ctx = _ctx(llm)
+    ctx.evidence.policies["P-RENT"] = replace(
+        ctx.evidence.policies["P-RENT"], application_period_type_code=ALWAYS_OPEN_CODE, first_come_first_served=True
+    )
+    ctx.evidence.policies["P-LOAN"] = replace(ctx.evidence.policies["P-LOAN"], support_scale_limit=True)
+
+    await _generate(ctx)
+
+    user_message = llm.messages[1]["content"]
+    assert (
+        "<정책 1> 청년 월세 지원\n[신청 상태] 상시 모집\n"
+        "[조기 마감] 선착순·예산 소진 시 기간 중에도 조기 마감될 수 있어요\n[신청 링크]"
+    ) in user_message
+    assert "<정책 2> 청년 전세 이자 지원\n[신청 상태] 마감\n[신청 링크]" in user_message
 
 
 async def test_search_detail_keeps_card_line():
@@ -172,7 +192,7 @@ async def test_search_detail_keeps_card_line():
     result = await _generate(_ctx(llm, AnswerKind.DETAIL))
 
     # 처음 묻는 정책 이름은 검색 후보 중 하나를 LLM이 골라야 해서 첫 줄 형식을 유지함
-    assert result.prompt_version == "answer_common_v2+answer_cards_v2+answer_detail_v2"
+    assert result.prompt_version == "answer_common_v3+answer_cards_v2+answer_detail_v2"
     assert "# 출력 형식" in _system_prompt(llm)
     assert "# 신청 방법 안내" in _system_prompt(llm)
     assert result.card_numbers == [1]
@@ -183,7 +203,7 @@ async def test_fixed_cards_skip_card_line():
 
     result = await _generate(_ctx(llm, AnswerKind.DETAIL, fixed_cards=True))
 
-    assert result.prompt_version == "answer_common_v2+answer_detail_v2"
+    assert result.prompt_version == "answer_common_v3+answer_detail_v2"
     assert "[소개:" not in _system_prompt(llm)
     assert result.card_numbers == [1, 2]
     assert result.answer == "청년 월세 지원은 월 20만 원을 지원해요."
@@ -358,7 +378,7 @@ async def test_compare_evidence_grouped_by_target():
     assert "[비교 대상 3: 없는 정책]\n검색된 정책 없음" in user_message
     # 표시 문구가 카드 규칙과 어긋나면 LLM이 지목 대상을 알아보지 못함
     assert "(사용자가 가리킨 정책)" in _system_prompt(llm)
-    assert result.prompt_version == "answer_common_v2+answer_compare_cards_v1+answer_compare_v1"
+    assert result.prompt_version == "answer_common_v3+answer_compare_cards_v1+answer_compare_v1"
     assert "# 비교 답변" in _system_prompt(llm)
     assert "최대 3개" not in _system_prompt(llm)
     assert result.card_numbers == [1, 2]
@@ -391,7 +411,7 @@ async def test_compare_targets_only_skip_card_line():
 
     result = await _generate(_compare_ctx(llm, groups, fixed_cards=True))
 
-    assert result.prompt_version == "answer_common_v2+answer_compare_v1"
+    assert result.prompt_version == "answer_common_v3+answer_compare_v1"
     assert "[소개:" not in _system_prompt(llm)
     assert result.card_numbers == [1, 2]
 
@@ -425,7 +445,7 @@ async def test_composite_prompt_and_grouped_evidence():
     result = await _generate(_composite_ctx(llm))
 
     assert result.prompt_version == (
-        "answer_common_v2+answer_composite_cards_v1+answer_recommend_v2+answer_composite_v1"
+        "answer_common_v3+answer_composite_cards_v1+answer_recommend_v2+answer_composite_v1"
     )
     system = _system_prompt(llm)
     assert system.index("# 추천 답변") < system.index("# 여러 질문 답변")

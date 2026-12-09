@@ -34,7 +34,7 @@ BRIEFS = {
     # 같은 이름의 다른 공고 (점수가 낮아 빠짐)
     "R2": PolicyBriefRecord(_record("R2", "청년 월세  지원", ["주거"]), ["전월세 및 주거급여 지원"], "짧음", "월세 지원금"),
     "H1": PolicyBriefRecord(
-        _record("H1", "청년 임대주택", ["주거"], application_period_type_code=ALWAYS_OPEN_CODE),
+        _record("H1", "청년 임대주택", ["주거"], application_period_type_code=ALWAYS_OPEN_CODE, support_scale_limit=True),
         ["주택 및 거주지"], "청년 임대주택", "❍ 시세의 ㆍ 80% 수준으로\n 임대주택 공급",
     ),
 }
@@ -113,8 +113,11 @@ async def test_search_result_lines():
         "세부 분류: 전월세 및 주거급여 지원 2 / 주택 및 거주지 1",
     ]
     assert "P1 | 청년 월세 지원 | 주거 / 전월세 및 주거급여 지원 | 신청 가능, 2026-12-31 마감 | 서울특별시 | 무주택 청년에게" in output
-    # 설명이 이름과 같으면 지원 내용을 기호 없이 씀. 상시는 마감일 없음
-    assert "P2 | 청년 임대주택 | 주거 / 주택 및 거주지 | 상시 모집 | 전국 | 시세의 80% 수준으로 임대주택 공급" in output
+    # 설명이 이름과 같으면 지원 내용을 기호 없이 씀. 상시는 마감일 없음. 규모 제한이 있으면 조기 마감 안내
+    assert (
+        "P2 | 청년 임대주택 | 주거 / 주택 및 거주지 | 상시 모집, 지원 인원·예산이 정해져 있어 기간 중에도 마감될 수 있어요"
+        " | 전국 | 시세의 80% 수준으로 임대주택 공급"
+    ) in output
     assert tools.records[0].policy_nos == ["R1", "H1"]
     assert tools.records[0].filtered_policy_count == 3
 

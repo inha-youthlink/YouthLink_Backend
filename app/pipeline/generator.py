@@ -12,9 +12,9 @@ from app.pipeline.evidence import AnswerKind, CompareGroup
 from app.pipeline.grouping import PolicyGroup
 from app.pipeline.prompts import load_prompt
 from app.repositories.policy_repository import PolicyRecord
-from app.schemas.policy_info import ApplicationStatus, clean_url
+from app.schemas.policy_info import EARLY_CLOSE_NOTICES, ApplicationStatus, clean_url
 
-COMMON_PROMPT = "answer_common_v2"
+COMMON_PROMPT = "answer_common_v3"
 # 카드를 LLM이 고를 때만 첫 줄 [소개: …] 형식을 붙임
 CARDS_PROMPT = "answer_cards_v2"
 # 비교는 "최대 3개"가 아니라 대상마다 하나를 골라 추천과 고르는 규칙이 다름
@@ -319,10 +319,12 @@ def _format_evidence(
     for number, group in enumerate(candidates, start=1):
         policy = policies[group.policy_no]
         application_url = clean_url(policy.application_url)
+        notice = policy.early_close(today)
         # 정책 번호는 답변에 노출되지 않도록 근거에 넣지 않음
         blocks.append("\n".join([
             f"<정책 {number}> {policy.policy_name}",
             f"[신청 상태] {_format_status(policy, today)}",
+            *([f"[조기 마감] {EARLY_CLOSE_NOTICES[notice]}"] if notice else []),
             f"[신청 링크] {application_url or MISSING}",
             f"[참고 링크] {_reference_url(policy, application_url) or MISSING}",
             f"[담당 기관] {policy.supervising_org_name or MISSING}",

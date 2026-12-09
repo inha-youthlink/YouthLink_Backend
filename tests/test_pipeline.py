@@ -128,7 +128,7 @@ async def test_list_question_searches_and_llm_picks_cards():
     assert [policy.policy_no for policy in output.policies] == ["P-MOVE"]
     assert output.answer == "1. 청년 이사비 지원"
     assert (output.trace["handler"], output.trace["answer_kind"]) == ("search", "recommend")
-    assert output.trace["prompt_version"] == "answer_common_v2+answer_cards_v2+answer_recommend_v2"
+    assert output.trace["prompt_version"] == "answer_common_v3+answer_cards_v2+answer_recommend_v2"
     assert output.trace["cards"] == {"candidate_nos": ["P-RENT", "P-MOVE"], "selected": [2], "fallback": False}
     assert output.trace["conditions"]["filtered_policy_count"] is None
     # 프로필이 없어 필터를 걸지 않음
@@ -155,7 +155,7 @@ async def test_targeted_detail_uses_target_without_search():
     assert output.policies[0].region_label == "서울특별시"
     assert output.answer == "청년 이사비 지원은 상시 신청할 수 있어요."
     assert (output.trace["handler"], output.trace["answer_kind"]) == ("detail", "detail")
-    assert output.trace["prompt_version"] == "answer_common_v2+answer_detail_v2"
+    assert output.trace["prompt_version"] == "answer_common_v3+answer_detail_v2"
     assert output.current_policies == [MOVE]
     assert "filtered_policy_count" not in output.trace["conditions"]
     # 검색하지 않은 응답도 평가 서버가 읽는 키를 가짐
@@ -278,7 +278,7 @@ async def test_targeted_comparison_compares_without_search():
 
     assert deps.retriever.calls == 0
     assert (output.trace["handler"], output.trace["answer_kind"]) == ("compare", "compare")
-    assert output.trace["prompt_version"] == "answer_common_v2+answer_compare_v1"
+    assert output.trace["prompt_version"] == "answer_common_v3+answer_compare_v1"
     assert [policy.policy_no for policy in output.policies] == ["P-RENT", "P-MOVE"]
 
 
@@ -290,7 +290,7 @@ async def test_comparison_with_name_searches_other_target():
     output = await run_pipeline(PipelineInput(question="1번이랑 이사비 지원 비교해 줘", history=SHOWN), deps)
 
     assert deps.retriever.calls == 1
-    assert output.trace["prompt_version"] == "answer_common_v2+answer_compare_cards_v1+answer_compare_v1"
+    assert output.trace["prompt_version"] == "answer_common_v3+answer_compare_cards_v1+answer_compare_v1"
     assert output.trace["compare"]["queries"] == [
         {"query": "이사비 지원", "candidate_nos": ["P-MOVE"], "name_match_count": 0}
     ]
