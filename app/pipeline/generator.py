@@ -14,22 +14,22 @@ from app.pipeline.prompts import load_prompt
 from app.repositories.policy_repository import PolicyRecord
 from app.schemas.policy_info import EARLY_CLOSE_NOTICES, ApplicationStatus, clean_url
 
-COMMON_PROMPT = "answer_common_v3"
+COMMON_PROMPT = "answer_common_v4"
 # 카드를 LLM이 고를 때만 첫 줄 [소개: …] 형식을 붙임
 CARDS_PROMPT = "answer_cards_v2"
 # 비교는 "최대 3개"가 아니라 대상마다 하나를 골라 추천과 고르는 규칙이 다름
 COMPARE_CARDS_PROMPT = "answer_compare_cards_v1"
-# 복합 질문은 하위 질문 묶음마다 고르고 합쳐서 최대 3개
-COMPOSITE_CARDS_PROMPT = "answer_composite_cards_v1"
+# 복합 질문은 하위 질문마다 답이 되는 정책을 고르고 합쳐서 최대 3개
+COMPOSITE_CARDS_PROMPT = "answer_composite_cards_v2"
 # 복합 질문은 추천 답변 규칙(형식·판단할 수 없는 기준)을 물려받고 차이만 덧붙임
-COMPOSITE_PROMPT = "answer_composite_v1"
-# answer_compare_cards_v1·answer_composite_cards_v1의 규칙 문구와 같아야 함
+COMPOSITE_PROMPT = "answer_composite_v2"
+# answer_compare_cards_v1·answer_composite_cards_v2의 규칙 문구와 같아야 함
 POINTED_MARK = "사용자가 가리킨 정책"
 # 분석이 상한(3개)을 넘는 하위 질문을 버린 경우. 모델에 맡기면 빠뜨릴 수 있어 코드가 붙임
 DROPPED_NOTICE = "한 번에 세 가지까지 답할 수 있어서, 나머지 질문은 따로 물어봐 주세요."
 KIND_PROMPTS = {
-    AnswerKind.RECOMMEND: "answer_recommend_v2",
-    AnswerKind.DETAIL: "answer_detail_v2",
+    AnswerKind.RECOMMEND: "answer_recommend_v3",
+    AnswerKind.DETAIL: "answer_detail_v3",
     AnswerKind.COMPARE: "answer_compare_v1",
 }
 # 근거가 없어 근거 사용 규칙이 담긴 공통 조각을 넣지 않음
