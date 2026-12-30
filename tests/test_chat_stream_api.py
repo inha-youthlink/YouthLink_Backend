@@ -21,7 +21,7 @@ from tests.conftest import (
 MESSAGE_ID = "5d7f0a3e-2b1c-4e8f-9a6d-3c2b1a0f9e8d"
 CARD = PolicyItem(policy_no="P-RENT", policy_name="청년 월세 지원", score=0.9, region_label="서울특별시")
 # 10번째 조각에 줄바꿈을 넣어 JSON 문자열로 나가는지 봄
-TOKENS = [f"답변 {n}. " for n in range(1, 10)] + ["줄바꿈\n", "11. ", "12."]
+TOKENS = [f"답변 {n}. " for n in range(1, 10)] + ["줄바꿈\n", "답변 11. ", "답변 12."]
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ def test_stream_follows_contract_order(client):
     # 첫 이벤트 전 대기 동안 :ping이 나가고, policies → token들 → done (계약 5.2)
     assert names[0] == "ping"
     content = [name for name in names if name != "ping"]
-    assert content == ["policies", *["token"] * 12, "done"]
+    assert content == ["policies", *["token"] * 2, "done"]
     assert events[-1][1]["messageId"].isdigit()
     assert [card["id"] for card in dict(events)["policies"]] == ["P-RENT"]
 
@@ -83,8 +83,9 @@ def test_token_with_newline_stays_json_string(client):
     events = _events(_chat(client, _session_id(client)).text)
 
     tokens = [data for name, data in events if name == "token"]
-    assert tokens[9].endswith("\n")
-    assert all(isinstance(token, str) for token in tokens)
+    # 줄바꿈은 다음 줄 앞에 붙어 나감
+    assert "".join(tokens) == "".join(TOKENS)
+    assert tokens[1].startswith("\n")
 
 
 def test_retry_with_same_client_message_id_gets_same_done_id(client):

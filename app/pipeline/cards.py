@@ -81,11 +81,12 @@ def build_cards(
     ]
 
 
-# 프론트 카드 영역이 단일 질문 기준(최대 3개)이라 복합 질문도 넘지 않게 함 (answer_composite_cards_v1과 같은 수)
+# 프론트 카드 영역이 단일 질문 기준(최대 3개)이라 복합 질문도 넘지 않게 함 (answer_composite_cards_v2와 같은 수)
 COMPOSITE_MAX_CARDS = 3
 
 
-# 복합 질문 카드는 묶음마다 1개 이상. 지목한 정책은 항상 넣고, 묶음을 빠뜨리면 그 묶음의 1위를 씀
+# 한 정책이 여러 질문의 답이 될 수 있어, 고르지 않은 묶음을 채우지 않음 (채우면 본문에 없는 카드가 생겨 번호가 어긋남)
+# 지목한 정책은 항상 넣고, 첫 줄 형식을 어기거나 고른 번호가 없을 때만 묶음마다 1위를 씀
 # 넘치면 뒤 묶음부터 하나만 남기고 덜어냄. 지목한 정책만으로 넘치면 그대로 둠 (핸들러가 하위 질문 단위로 미리 막음)
 def composite_card_numbers(numbers: list[int] | None, groups: list[CompareGroup]) -> list[int]:
     chosen: list[list[int]] = []
@@ -95,7 +96,7 @@ def composite_card_numbers(numbers: list[int] | None, groups: list[CompareGroup]
         if group.fixed:
             picked = span
         else:
-            picked = [number for number in (numbers or []) if number in span] or span[:1]
+            picked = [number for number in numbers if number in span] if numbers else span[:1]
         chosen.append(picked)
         start += group.size
 

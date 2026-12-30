@@ -163,7 +163,7 @@ async def test_generate_uses_whole_documents_of_candidates():
     ) in user_message
     assert result.card_numbers == [2]
     assert result.answer == "전세 이자 지원은 마감되었어요."
-    assert result.prompt_version == "answer_common_v3+answer_cards_v2+answer_recommend_v2"
+    assert result.prompt_version == "answer_common_v4+answer_cards_v2+answer_recommend_v3"
     assert len(result.contexts) == 2
 
 
@@ -192,7 +192,7 @@ async def test_search_detail_keeps_card_line():
     result = await _generate(_ctx(llm, AnswerKind.DETAIL))
 
     # 처음 묻는 정책 이름은 검색 후보 중 하나를 LLM이 골라야 해서 첫 줄 형식을 유지함
-    assert result.prompt_version == "answer_common_v3+answer_cards_v2+answer_detail_v2"
+    assert result.prompt_version == "answer_common_v4+answer_cards_v2+answer_detail_v3"
     assert "# 출력 형식" in _system_prompt(llm)
     assert "# 신청 방법 안내" in _system_prompt(llm)
     assert result.card_numbers == [1]
@@ -203,7 +203,7 @@ async def test_fixed_cards_skip_card_line():
 
     result = await _generate(_ctx(llm, AnswerKind.DETAIL, fixed_cards=True))
 
-    assert result.prompt_version == "answer_common_v3+answer_detail_v2"
+    assert result.prompt_version == "answer_common_v4+answer_detail_v3"
     assert "[소개:" not in _system_prompt(llm)
     assert result.card_numbers == [1, 2]
     assert result.answer == "청년 월세 지원은 월 20만 원을 지원해요."
@@ -378,7 +378,7 @@ async def test_compare_evidence_grouped_by_target():
     assert "[비교 대상 3: 없는 정책]\n검색된 정책 없음" in user_message
     # 표시 문구가 카드 규칙과 어긋나면 LLM이 지목 대상을 알아보지 못함
     assert "(사용자가 가리킨 정책)" in _system_prompt(llm)
-    assert result.prompt_version == "answer_common_v3+answer_compare_cards_v1+answer_compare_v1"
+    assert result.prompt_version == "answer_common_v4+answer_compare_cards_v1+answer_compare_v1"
     assert "# 비교 답변" in _system_prompt(llm)
     assert "최대 3개" not in _system_prompt(llm)
     assert result.card_numbers == [1, 2]
@@ -411,7 +411,7 @@ async def test_compare_targets_only_skip_card_line():
 
     result = await _generate(_compare_ctx(llm, groups, fixed_cards=True))
 
-    assert result.prompt_version == "answer_common_v3+answer_compare_v1"
+    assert result.prompt_version == "answer_common_v4+answer_compare_v1"
     assert "[소개:" not in _system_prompt(llm)
     assert result.card_numbers == [1, 2]
 
@@ -445,7 +445,7 @@ async def test_composite_prompt_and_grouped_evidence():
     result = await _generate(_composite_ctx(llm))
 
     assert result.prompt_version == (
-        "answer_common_v3+answer_composite_cards_v1+answer_recommend_v2+answer_composite_v1"
+        "answer_common_v4+answer_composite_cards_v2+answer_recommend_v3+answer_composite_v2"
     )
     system = _system_prompt(llm)
     assert system.index("# 추천 답변") < system.index("# 여러 질문 답변")
@@ -460,10 +460,10 @@ async def test_composite_prompt_and_grouped_evidence():
     assert not any("[질문 1" in context for context in result.contexts)
 
 
-# 묶음을 빠뜨리거나 지목한 정책을 빼면 카드를 보내기 전에 고침
+# 지목한 정책을 빼거나 첫 줄 형식을 어기면 카드를 보내기 전에 고침
 @pytest.mark.parametrize(
     ("text", "cards"),
-    [("[소개: 3]\n답변", [1, 3]), ("[소개: 1,2]\n답변", [1, 2, 3]), ("답변만 있음", [1, 3])],
+    [("[소개: 1,2]\n답변", [1, 2, 3]), ("답변만 있음", [1, 3])],
 )
 async def test_composite_card_line_checked_before_cards(text, cards):
     ctx = _composite_ctx(FakeLLM(text))
@@ -472,6 +472,16 @@ async def test_composite_card_line_checked_before_cards(text, cards):
 
     assert events[0] == CardsDecided(cards)
     assert ctx.trace["composite"]["card_line_fixed"] is True
+
+
+# 한 정책이 두 질문의 답이면 하나만 고를 수 있어 고르지 않은 묶음을 채우지 않음
+async def test_composite_card_line_keeps_skipped_group():
+    ctx = _composite_ctx(FakeLLM("[소개: 3]\n답변"))
+
+    events = await _events(ctx)
+
+    assert events[0] == CardsDecided([3])
+    assert "card_line_fixed" not in ctx.trace.get("composite", {})
 
 
 # 분석이 버린 하위 질문은 모델에 맡기지 않고 코드가 답변 끝에 안내를 붙임
