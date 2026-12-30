@@ -33,6 +33,7 @@ from app.schemas.session import (
     PolicySummary,
     SessionProfileRequest,
 )
+from app.services.answer_format import AnswerFormatter, format_answer
 from app.services.profile_codes import to_profile, to_session_profile
 
 logger = logging.getLogger(__name__)
@@ -136,7 +137,7 @@ class ChatService:
                 id=str(message.message_id),
                 client_message_id=str(message.client_message_id) if message.client_message_id else None,
                 role=message.role,
-                content=message.content,
+                content=format_answer(message.content) if message.role == "assistant" else message.content,
                 # 계약상 질문 메시지는 null, 정책 없는 답변은 빈 목록
                 policies=(
                     [PolicySummary.from_item(item) for item in refs.get(message.message_id, [])]
@@ -169,7 +170,7 @@ class ChatService:
         refs = await self._chat_repository.list_policy_refs([answer_id])
         if policies := refs.get(answer_id):
             yield _policies_event(policies)
-        yield sse_event("token", answer)
+        yield sse_event("token", format_answer(answer))
         yield sse_event("done", {"messageId": str(answer_id)})
 
     # 연결이 끊기면 이 스트림이 취소되거나 닫히고, aclosing이 파이프라인을 바로 닫아 LLM 스트림도 닫힘. 미완성 답변은 저장하지 않음
@@ -182,6 +183,7 @@ class ChatService:
             inp = PipelineInput(
                 question=question, profile=room.profile, history=history, current_policies=current_policies
             )
+            formatter = AnswerFormatter()
             async with aclosing(runner.stream_pipeline(inp, self._pipeline_deps)) as events:
                 async for event in events:
                     if isinstance(event, runner.PolicyCards):
@@ -189,8 +191,11 @@ class ChatService:
                         if event.policies:
                             yield _policies_event(event.policies)
                     elif isinstance(event, runner.AnswerToken):
-                        yield sse_event("token", event.text)
+                        if text := formatter.feed(event.text):
+                            yield sse_event("token", text)
                     else:
+                        if text := formatter.close():
+                            yield sse_event("token", text)
                         answer_id = await self._save_answer(room, question_id, event, current_policies)
                         yield sse_event("done", {"messageId": str(answer_id)})
         except APITimeoutError:

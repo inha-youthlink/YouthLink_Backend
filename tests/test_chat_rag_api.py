@@ -40,7 +40,7 @@ def locks() -> SessionLocks:
 
 @pytest.fixture
 def pipeline(monkeypatch) -> FakePipeline:
-    fake = FakePipeline(tokens=["청년 ", "월세 ", "지원"], policies=[CARD])
+    fake = FakePipeline(tokens=["청년 ", "월세\n", "지원"], policies=[CARD])
     monkeypatch.setattr("app.pipeline.runner.stream_pipeline", fake)
     return fake
 
@@ -82,15 +82,15 @@ def test_new_question_streams_and_saves(client, repo, pipeline):
 
     assert response.status_code == 200
     events = _events(response.text)
-    assert [name for name, _ in events] == ["policies", "token", "token", "token", "done"]
+    assert [name for name, _ in events] == ["policies", "token", "token", "done"]
     assert events[0][1][0]["id"] == "P-RENT"
-    assert "".join(data for name, data in events if name == "token") == "청년 월세 지원"
+    assert "".join(data for name, data in events if name == "token") == "청년 월세\n지원"
 
     room_id = uuid.UUID(session_id)
     question, answer = repo.messages[room_id]
     # 질문은 앞뒤 공백을 지운 값으로 저장
     assert (question.role, question.content, str(question.client_message_id)) == ("user", "서울 월세 지원 알려줘", KEY)
-    assert (answer.role, answer.content) == ("assistant", "청년 월세 지원")
+    assert (answer.role, answer.content) == ("assistant", "청년 월세\n지원")
     assert repo.reply_to[answer.message_id] == question.message_id
     assert events[-1][1] == {"messageId": str(answer.message_id)}
     assert [p.policy_no for p in repo.refs[answer.message_id]] == ["P-RENT"]
@@ -107,7 +107,7 @@ def test_answer_without_cards_has_no_policies_event(client, pipeline):
 
     events = _events(_chat(client, _session_id(client)).text)
 
-    assert [name for name, _ in events] == ["token", "token", "token", "done"]
+    assert [name for name, _ in events] == ["token", "token", "done"]
 
 
 # done을 못 받고 같은 키로 다시 보내면 새로 만들지 않고 저장된 답변을 일반 답변과 같은 순서로 보냄
@@ -120,9 +120,29 @@ def test_retry_after_answer_replays_saved_answer(client, repo, pipeline):
     assert len(pipeline.calls) == 1
     assert [name for name, _ in second] == ["policies", "token", "done"]
     assert second[0][1] == first[0][1]
-    assert second[1][1] == "청년 월세 지원"
+    assert second[1][1] == "청년 월세\n지원"
     assert second[-1] == first[-1]
     assert len(repo.messages[uuid.UUID(session_id)]) == 2
+
+
+# 굵은 글씨와 링크는 화면에 보낼 때만 입힘. 저장과 다음 질문의 맥락은 원문 그대로
+def test_display_marks_only_when_sent(client, repo, pipeline):
+    raw = "1. 청년 월세 지원 (마감): 월 20만 원\n   - 문의: 관련 링크(https://a.go.kr/x)를 보세요."
+    shown = "1. **청년 월세 지원** (마감): 월 20만 원\n   - **문의**: [관련 링크](https://a.go.kr/x)를 보세요."
+    pipeline.tokens = list(raw)
+    session_id = _session_id(client)
+
+    first = _events(_chat(client, session_id, content="1. 월세 (마감)").text)
+    replayed = _events(_chat(client, session_id, content="1. 월세 (마감)").text)
+    listed = client.get(f"/api/sessions/{session_id}/messages", headers=HEADERS).json()
+    _chat(client, session_id, key=OTHER_KEY, content="신청 기간은?")
+
+    assert "".join(data for name, data in first if name == "token") == shown
+    assert "".join(data for name, data in replayed if name == "token") == shown
+    # 사용자가 쓴 글은 바꾸지 않음
+    assert [message["content"] for message in listed] == ["1. 월세 (마감)", shown]
+    assert repo.messages[uuid.UUID(session_id)][1].content == raw
+    assert pipeline.calls[-1].history[0].answer == raw
 
 
 # 생성이 실패해 질문만 남았으면, 같은 키로 다시 보낼 때 질문은 다시 저장하지 않고 답변만 만듦
