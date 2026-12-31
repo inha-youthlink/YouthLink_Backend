@@ -12,7 +12,7 @@ from app.pipeline.router import SubKind, sub_kind
 from app.repositories.policy_repository import PolicyRecord
 from app.schemas.pipeline import Chunk
 
-# 복합 질문 (design.md 8-5): 하위 질문마다 검색·지목 중 하나로 근거를 모으고, 나머지는 이유만 표시해 답변 1회로 합침
+# 복합 질문 (design.md 5절): 하위 질문마다 검색·지목 중 하나로 근거를 모으고, 나머지는 이유만 표시해 답변 1회로 합침
 
 # answer_composite_v2의 안내 규칙과 문구가 같아야 함
 SKIP_MARK = "따로 답하지 않음"
